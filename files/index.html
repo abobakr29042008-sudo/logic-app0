@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Logic Gates Lab</title>
+<style>
+:root{--bg:#eef2f0;--card:#fff;--ink:#16302b;--mut:#5b6f6a;--on:#0f9d73;--off:#c9d4d0;--line:#d5dedb}
+@media(prefers-color-scheme:dark){:root{--bg:#10201c;--card:#172b26;--ink:#e6f1ed;--mut:#93aaa3;--on:#3ddba8;--off:#34504a;--line:#2a443d}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:system-ui,"Segoe UI",Tahoma,sans-serif;line-height:1.6;padding:20px}
+main{max-width:860px;margin:auto}
+h1{font-size:1.7rem;margin:0 0 4px}
+p.sub{color:var(--mut);margin:0 0 20px}
+section{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px;margin-bottom:16px}
+h2{font-size:1.1rem;margin:0 0 12px}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+button.v{width:56px;height:56px;border-radius:50%;border:2px solid var(--off);background:var(--card);color:var(--ink);font:700 1.2rem monospace;cursor:pointer}
+button.v.on{background:var(--on);border-color:var(--on);color:#fff}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--on);outline-offset:2px}
+select,input[type=text]{font:inherit;padding:8px;border-radius:6px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
+input[type=text]{flex:1;min-width:220px;direction:ltr;font-family:monospace}
+.gates{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-top:14px}
+.g{border:1px solid var(--line);border-radius:8px;padding:10px;text-align:center}
+.g b{display:block;font-family:monospace}
+.g span{display:inline-block;margin-top:6px;width:34px;height:34px;line-height:34px;border-radius:50%;font:700 1rem monospace;background:var(--off);color:var(--ink)}
+.g span.on{background:var(--on);color:#fff}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;direction:ltr;font-family:monospace;text-align:center}
+th,td{border:1px solid var(--line);padding:6px 10px}
+td.t{color:var(--on);font-weight:700}
+button.go{padding:9px 18px;border:0;border-radius:6px;background:var(--on);color:#fff;font:inherit;font-weight:700;cursor:pointer}
+.pal button{min-width:44px;padding:6px 10px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--ink);font:700 1rem monospace;cursor:pointer}
+.err{color:#c0392b;margin-top:8px}
+small{color:var(--mut)}
+</style>
+</head>
+<body>
+<main>
+<h1>Logic Gates Lab</h1>
+<p class="sub">P, Q, R, S with AND, OR, XOR, IMPLIES and the other operations</p>
+
+<section>
+<h2>1) Toggle the variables</h2>
+<div class="row" id="vars"></div>
+<div class="row" style="margin-top:12px">
+ <label>First <select id="selA"></select></label>
+ <label>Second <select id="selB"></select></label>
+</div>
+<div class="gates" id="gates"></div>
+</section>
+
+<section>
+<h2>2) Truth table for any operation</h2>
+<div class="row" style="margin-bottom:10px">
+ <label>Operation <select id="selOp"></select></label>
+</div>
+<div class="scroll" id="opTable"></div>
+</section>
+
+<section>
+<h2>3) Write a logical expression</h2>
+<div class="row">
+ <input type="text" id="expr" value="(P AND Q) → (R OR S)" aria-label="expression">
+ <button class="go" id="run">Evaluate</button>
+</div>
+<div class="row pal" id="pal" style="margin-top:10px"></div>
+<small>Click the buttons or type: ⊕ (or ^) for XOR, → (or -&gt;) for IMPLIES, ↔ (or &lt;-&gt;) for IFF. You can combine P, Q, R and S in any order with parentheses.</small>
+<div id="live" style="margin-top:10px;font-weight:700"></div>
+<div class="err" id="err"></div>
+<div class="scroll" id="exprTable" style="margin-top:12px"></div>
+</section>
+</main>
+
+<script>
+const VARS=['P','Q','R','S'];
+const OPS={
+ AND:(a,b)=>a&&b, OR:(a,b)=>a||b, XOR:(a,b)=>a!==b,
+ IMPLIES:(a,b)=>!a||b, IFF:(a,b)=>a===b,
+ NAND:(a,b)=>!(a&&b), NOR:(a,b)=>!(a||b), XNOR:(a,b)=>a===b
+};
+const SYM={XOR:'⊕',IMPLIES:'→',IFF:'↔'};
+const sym=n=>SYM[n]||n;
+const state={P:true,Q:false,R:true,S:false};
+const $=id=>document.getElementById(id);
+const bit=x=>x?'T':'F';
+
+// ---------- Part 1 ----------
+VARS.forEach(v=>{
+ const b=document.createElement('button');
+ b.className='v';b.textContent=v;b.setAttribute('aria-pressed',state[v]);
+ b.onclick=()=>{state[v]=!state[v];render()};
+ b.id='btn'+v;$('vars').append(b);
+ for(const s of ['selA','selB']){const o=new Option(v,v);$(s).add(o)}
+});
+$('selB').value='Q';
+$('selA').onchange=$('selB').onchange=render;
+
+function render(){
+ VARS.forEach(v=>{const b=$('btn'+v);b.classList.toggle('on',state[v]);b.setAttribute('aria-pressed',state[v])});
+ const a=state[$('selA').value],b=state[$('selB').value];
+ const A=$('selA').value,B=$('selB').value;
+ let h=`<div class="g"><b>NOT ${A}</b><span class="${!a?'on':''}">${bit(!a)}</span></div>`;
+ for(const [n,f] of Object.entries(OPS)){
+  const r=f(a,b);
+  h+=`<div class="g"><b>${A} ${sym(n)} ${B}</b><span class="${r?'on':''}">${bit(r)}</span></div>`;
+ }
+ $('gates').innerHTML=h;
+ if(window.runExpr&&$('expr').value.trim())runExpr();
+}
+
+// ---------- Part 2 ----------
+for(const n of Object.keys(OPS))$('selOp').add(new Option(sym(n),n));
+$('selOp').onchange=opTable;
+function opTable(){
+ const n=$('selOp').value,f=OPS[n];
+ let h=`<table><tr><th>p</th><th>q</th><th>p ${sym(n)} q</th></tr>`;
+ for(const [a,b] of [[1,1],[1,0],[0,1],[0,0]]){
+  const r=f(!!a,!!b);
+  h+=`<tr><td>${bit(a)}</td><td>${bit(b)}</td><td class="${r?'t':''}">${bit(r)}</td></tr>`;
+ }
+ $('opTable').innerHTML=h+'</table>';
+}
+
+// ---------- Part 3: expression parser ----------
+const ALIAS={'¬':'NOT','∧':'AND','∨':'OR','⊕':'XOR','→':'IMPLIES','↔':'IFF','!':'NOT','~':'NOT','&':'AND','&&':'AND','|':'OR','||':'OR','^':'XOR','->':'IMPLIES','=>':'IMPLIES','<->':'IFF','<=>':'IFF'};
+const PREC={IFF:1,XNOR:1,IMPLIES:2,OR:3,NOR:3,XOR:4,AND:5,NAND:5};
+function tokenize(s){
+ const re=/\s*(<->|<=>|↔|->|=>|→|&&|\|\||[A-Za-z]+|[()!~&|^⊕∧∨¬])/gy;
+ const out=[];let m,last=0;
+ while((m=re.exec(s))){let t=m[1];last=re.lastIndex;
+  t=ALIAS[t]||t.toUpperCase();out.push(t)}
+ if(s.slice(last).trim())throw new Error('Unrecognized symbol: '+s.slice(last).trim()[0]);
+ return out;
+}
+function parse(tokens){
+ let i=0;
+ function atom(){
+  const t=tokens[i++];
+  if(t===undefined)throw new Error('The expression is incomplete');
+  if(t==='NOT')return {op:'NOT',a:atom()};
+  if(t==='('){const e=expr(0);if(tokens[i++]!==')')throw new Error('Unclosed parenthesis');return e}
+  if(VARS.includes(t))return {v:t};
+  throw new Error('Unrecognized token: '+t);
+ }
+ function expr(min){
+  let left=atom();
+  while(i<tokens.length&&PREC[tokens[i]]>=min&&PREC[tokens[i]]!==undefined){
+   const op=tokens[i++];
+   const right=expr(op==='IMPLIES'?PREC[op]:PREC[op]+1);
+   left={op,a:left,b:right};
+  }
+  return left;
+ }
+ const tree=expr(0);
+ if(i<tokens.length)throw new Error('Unexpected extra input: '+tokens[i]);
+ return tree;
+}
+const ev=(n,env)=>n.v?env[n.v]:n.op==='NOT'?!ev(n.a,env):OPS[n.op](ev(n.a,env),ev(n.b,env));
+const used=n=>n.v?[n.v]:[...used(n.a),...(n.b?used(n.b):[])];
+
+window.runExpr=runExpr;
+function runExpr(){
+ $('err').textContent='';$('exprTable').innerHTML='';$('live').textContent='';
+ try{
+  const tree=parse(tokenize($('expr').value));
+  const vs=VARS.filter(v=>used(tree).includes(v));
+  if(!vs.length)throw new Error('Use P, Q, R or S');
+  let h='<table><tr>'+vs.map(v=>`<th>${v}</th>`).join('')+'<th>Result</th></tr>';
+  for(let k=(1<<vs.length)-1;k>=0;k--){
+   const env={};vs.forEach((v,j)=>env[v]=!!(k>>(vs.length-1-j)&1));
+   const r=ev(tree,env);
+   h+='<tr>'+vs.map(v=>`<td>${bit(env[v])}</td>`).join('')+`<td class="${r?'t':''}">${bit(r)}</td></tr>`;
+  }
+  $('exprTable').innerHTML=h+'</table>';
+  $('live').textContent='With the current values ('+VARS.map(v=>v+'='+bit(state[v])).join(' ')+') the result = '+bit(ev(tree,state));
+ }catch(e){$('err').textContent=e.message}
+}
+const PAL=['P','Q','R','S','(',')','NOT','AND','OR','⊕','→','↔'];
+PAL.forEach(t=>{const b=document.createElement('button');b.textContent=t;
+ b.onclick=()=>{const i=$('expr');const a=i.selectionStart??i.value.length,z=i.selectionEnd??a;
+  const ins=(t==='('||t===')')?t:' '+t+' ';
+  i.value=i.value.slice(0,a)+ins+i.value.slice(z);i.focus();const c=a+ins.length;i.setSelectionRange(c,c);runExpr()};
+ $('pal').append(b)});
+const clr=document.createElement('button');clr.textContent='Clear';clr.onclick=()=>{$('expr').value='';runExpr()};$('pal').append(clr);
+$('run').onclick=runExpr;
+$('expr').onkeydown=e=>{if(e.key==='Enter')runExpr()};
+
+render();opTable();runExpr();
+</script>
+</body>
+</html>
